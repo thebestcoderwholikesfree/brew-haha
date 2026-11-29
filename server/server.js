@@ -287,9 +287,11 @@ class Game {
     if (e === 'dark' && this.dark > 0) e = 'spill';
     if (e === 'spoil' && !this.st.some(s => s.kind === 'milk' && s.stock > 0)) e = 'spill';
     if (e === 'break') {
-      const s = pick(this.st.filter(q => q.fix && !q.broken));
-      s.broken = true; s.fix = 0;
-      this.banner(`💥 The ${s.label} station broke!`, 'Stand near it & hold your action key (together is faster!)');
+     const s = pick(this.st.filter(q => q.fix && !q.broken));
+if (s) {
+  s.broken = true; s.fix = 0;
+  this.banner(`💥 The ${s.label} station broke!`, 'Stand near it & hold your action key (together is faster!)');
+}
     } else if (e === 'spoil') {
       const s = pick(this.st.filter(q => q.kind === 'milk' && q.stock > 0));
       s.stock = 0;
@@ -607,3 +609,4 @@ function start(port = 3000) {
 
 module.exports = { start, lanIPs };
 if (require.main === module) start(process.env.PORT || 3000);
+process.on('uncaughtException', e => console.error('Server error:', e));
