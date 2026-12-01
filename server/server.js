@@ -4,14 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { WebSocketServer } = require('ws');
-
 /* ============================ constants ============================ */
 const W = 960, MAX_PLAYERS = 4, TICK_MS = 33, SPEED = 215, COLD_T = 10;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const COLORS = ['#ff6b6b', '#5ec2ff', '#7dff8a', '#ffd54a'];
-
 const MILKS = {
   whole:  { icon: '🥛', label: 'Whole' },
   oat:    { icon: '🌾', label: 'Oat' },
@@ -22,7 +20,13 @@ const MILK_IDS = Object.keys(MILKS);
 const PLANT = ['oat', 'almond', 'soy'];
 const BEANS_ICON = '🌰';
 const BEAN_CRATE = 10, MILK_CRATE = 6;
-
+/* difficulty: pat = customer patience, spawn = time between customers,
+   event = time between chaos events, hearts = lives, pay = money multiplier */
+const DIFFS = {
+  chill:  { pat: 1.4, spawn: 1.35, event: 1.5, hearts: 5, pay: 1 },
+  normal: { pat: 1,   spawn: 1,    event: 1,   hearts: 5, pay: 1 },
+  chaos:  { pat: .7,  spawn: .7,   event: .6,  hearts: 3, pay: 1.5 }
+};
 const RECIPES = {
   espresso:   { E: 1 },
   double:     { E: 2 },
@@ -36,7 +40,6 @@ const RECIPES = {
 };
 const HOT = ['espresso', 'double', 'latte', 'mocha', 'sweet'];
 const ANY = Object.keys(RECIPES).filter(k => k !== 'syrupBomb' && k !== 'sugarMocha');
-
 /* ============================ helpers ============================ */
 function iconsFromParts(E, milk, S, I) {
   return '☕'.repeat(E) + (milk ? MILKS[milk].icon : '') + '🍯'.repeat(S) + '🧊'.repeat(I);
@@ -52,7 +55,6 @@ function matches(c, n, ignoreMilk) {
 }
 const mkDrink = (r, pool) => ({ kind: 'drink', r, milk: RECIPES[r].milk ? pick(pool || MILK_IDS) : null, done: false });
 const mkPastry = () => ({ kind: 'pastry', done: false });
-
 /* ============================ customers ============================ */
 const TYPES = [
   { id: 'gus', name: 'Grandpa Gus', emoji: '👴', from: 0, pat: 1.3, drain: 1,
@@ -105,7 +107,6 @@ const TYPES = [
     gen: () => [mkDrink(pick(ANY))] }
 ];
 const RAGE = ["1 STAR!!", "I'm telling EVERYONE.", "Worst café EVER!", "I'm going to Starbunks!", "Unbelievable!"];
-
 /* ============================ layout ============================ */
 const STATIONS = [];
 STATIONS.push({ id: 'counter', kind: 'counter', x: 0, y: 176, w: W, h: 40 });
@@ -125,16 +126,19 @@ STATIONS.push({ id: 'trash', kind: 'trash', x: 832, y: 560, w: 100, h: 80, label
   icon: it === 'beans' ? BEANS_ICON : MILKS[it].icon, color: '#8a6a4a'
 }));
 const LAYOUT = STATIONS.map(({ stock, ...rest }) => rest);
-
 /* ============================ game ============================ */
 class Game {
-  constructor(members) {
-    this.time = 0; this.score = 0; this.hearts = 5; this.combo = 0; this.happy = 0; this.served = 0;
+  constructor(members, diffId) {
+    this.diffId = DIFFS[diffId] ? diffId : 'normal';
+    this.diff = DIFFS[this.diffId];
+    this.time = 0; this.score = 0; this.hearts = this.diff.hearts; this.maxHearts = this.diff.hearts;
+    this.combo = 0; this.happy = 0; this.served = 0;
     this.customers = []; this.puddles = []; this.raccoons = []; this.ev = [];
     this.cid = 1; this.rid = 1;
-    this.spawnT = 1.5; this.eventT = 20; this.rushT = 0; this.dark = 0; this.over = false;
+    this.spawnT = 1.5; this.eventT = 20 * this.diff.event; this.rushT = 0; this.dark = 0; this.over = false;
     this.last = Date.now();
-    this.st = STATIONS.map(s => ({ ...s, cd: 0, broken: false, fix: 0 }));
+    // canBreak remembers which stations can break (fix is used as the repair progress 0..1)
+    this.st = STATIONS.map(s => ({ ...s, canBreak: !!s.fix, cd: 0, broken: false, fix: 0 }));
     this.players = members.map((m, i) => ({
       id: m.id, name: m.name, color: m.color,
       in: { u: 0, d: 0, l: 0, r: 0, a: 0 }, act: false,
@@ -146,7 +150,6 @@ class Game {
   fl(x, y, text, color = '#fff', size = 20) { this.ev.push({ e: 'fl', x, y, text, color, size }); }
   banner(text, sub = '') { this.ev.push({ e: 'banner', text, sub }); }
   deny(p, t) { p.say = t; p.sayT = 1.3; this.sfx('bad', p.id); }
-
   /* ---- input ---- */
   input(id, m) {
     const p = this.players.find(q => q.id === id); if (!p) return;
@@ -159,7 +162,6 @@ class Game {
     if (E[i]) { p.say = E[i]; p.sayT = 1.8; this.sfx('pop'); }
   }
   remove(id) { this.players = this.players.filter(p => p.id !== id); }
-
   /* ---- spatial ---- */
   distToRect(p, s) {
     const cx = clamp(p.x, s.x, s.x + s.w), cy = clamp(p.y, s.y, s.y + s.h);
@@ -178,7 +180,6 @@ class Game {
     }
     return best;
   }
-
   /* ---- actions ---- */
   act(p) {
     if (p.stun > 0) return;
@@ -194,7 +195,6 @@ class Game {
     if (s.kind === 'cups') { if (!p.held) { p.held = newCup(); this.sfx('pop'); } else this.deny(p, 'Hands full!'); return; }
     if (s.kind === 'pastry') { if (!p.held) { p.held = { type: 'pastry' }; this.sfx('pop'); } else this.deny(p, 'Hands full!'); return; }
     if (s.kind === 'shelf') { if (!p.held) { p.held = { type: 'crate', what: s.item }; this.sfx('pop'); } else this.deny(p, 'Hands full!'); return; }
-
     const h = p.held;
     if (h && h.type === 'crate') return this.restock(p, s, h);
     if (!h || h.type !== 'cup') return this.deny(p, 'Need a cup!');
@@ -211,7 +211,6 @@ class Game {
     s.cd = s.cdMax;
     this.sfx(s.kind === 'beans' ? 'grind' : 'pour');
   }
-
   restock(p, s, h) {
     const ok = (s.kind === 'beans' && h.what === 'beans') || (s.kind === 'milk' && h.what === s.milk);
     if (!ok) return this.deny(p, (s.kind === 'beans' || s.kind === 'milk') ? 'Wrong crate!' : "Can't restock that");
@@ -221,7 +220,6 @@ class Game {
     this.fl(s.x + s.w / 2, s.y - 8, '📦 Restocked +$3', '#9df', 18);
     this.sfx('fix');
   }
-
   serve(p) {
     if (!p.held) return;
     if (p.held.type === 'crate') return this.deny(p, "Customers can't drink a crate!");
@@ -250,22 +248,21 @@ class Game {
     const n = c.needs[idx]; n.done = true; p.held = null;
     const frac = clamp(c.patience / c.max, 0, 1);
     const tip = Math.round(frac * 10), mult = 1 + Math.min(this.combo, 5) * .2;
-    const pay = Math.round(((n.kind === 'pastry' ? 6 : 10) + tip) * mult);
+    const pay = Math.round(((n.kind === 'pastry' ? 6 : 10) + tip) * mult * this.diff.pay);
     this.score += pay; this.combo++; this.sfx('ok');
     this.fl(c.x, 150, `+$${pay}`, '#7dff8a', 24);
     if (c.needs.every(q => q.done)) {
       c.state = 'leaving'; c.lt = 0; c.happy = true; c.temp = c.type.thanks; c.tempT = 2;
       this.served++; this.happy++;
-      if (this.happy % 8 === 0 && this.hearts < 5) { this.hearts++; this.fl(W / 2, 60, '+❤️', '#f88', 30); }
+      if (this.happy % 8 === 0 && this.hearts < this.maxHearts) { this.hearts++; this.fl(W / 2, 60, '+❤️', '#f88', 30); }
     }
   }
-
   /* ---- customers ---- */
   spawnCustomer() {
     const free = [0, 1, 2, 3, 4].filter(i => !this.customers.some(c => c.slot === i));
     if (!free.length) return;
     const type = pick(TYPES.filter(t => this.time >= t.from));
-    const max = 45 * type.pat * clamp(1 - this.time / 500, .6, 1);
+    const max = 45 * type.pat * clamp(1 - this.time / 500, .6, 1) * this.diff.pat;
     const slot = pick(free);
     this.customers.push({
       id: this.cid++, slot, x: 100 + slot * 190, type, state: 'entering', enter: 0, needs: type.gen(),
@@ -278,7 +275,6 @@ class Game {
     this.fl(c.x, 150, '-❤️', '#f55', 28);
     if (this.hearts <= 0) this.over = true;
   }
-
   /* ---- chaos ---- */
   chaos() {
     let e = pick(['break', 'break', 'spill', 'rush', 'dark', 'raccoon', 'spoil', 'spoil']);
@@ -287,15 +283,17 @@ class Game {
     if (e === 'dark' && this.dark > 0) e = 'spill';
     if (e === 'spoil' && !this.st.some(s => s.kind === 'milk' && s.stock > 0)) e = 'spill';
     if (e === 'break') {
-     const s = pick(this.st.filter(q => q.fix && !q.broken));
-if (s) {
-  s.broken = true; s.fix = 0;
-  this.banner(`💥 The ${s.label} station broke!`, 'Stand near it & hold your action key (together is faster!)');
-}
+      const s = pick(this.st.filter(q => q.canBreak && !q.broken));
+      if (s) {
+        s.broken = true; s.fix = 0;
+        this.banner(`💥 The ${s.label} station broke!`, 'Stand near it & hold your action key (together is faster!)');
+      }
     } else if (e === 'spoil') {
       const s = pick(this.st.filter(q => q.kind === 'milk' && q.stock > 0));
-      s.stock = 0;
-      this.banner(`🤢 The ${s.label} milk went off!`, 'Grab a crate from the storeroom (left wall)');
+      if (s) {
+        s.stock = 0;
+        this.banner(`🤢 The ${s.label} milk went off!`, 'Grab a crate from the storeroom (left wall)');
+      }
     } else if (e === 'spill') {
       for (let i = 0; i < 3; i++) this.puddles.push({ x: rand(110, W - 80), y: rand(250, 520), r: rand(32, 46), life: 25 });
       this.banner('🧃 SPILL!', 'Slippery floor. Press action on a puddle to mop');
@@ -311,18 +309,15 @@ if (s) {
       this.banner('🦝 RACCOON RAID!', 'Dodge them or lose what you carry');
     }
   }
-
   /* ---- tick ---- */
   tick() {
     const now = Date.now();
     const dt = Math.min(.1, (now - this.last) / 1000); this.last = now;
     if (!this.over) this.update(dt);
   }
-
   update(dt) {
     this.time += dt;
     for (const s of this.st) if (s.cd > 0) s.cd -= dt;
-
     for (const p of this.players) {
       if (p.stun > 0) p.stun -= dt;
       if (p.sayT > 0) p.sayT -= dt;
@@ -344,7 +339,6 @@ if (s) {
         a.x += nx * o; a.y += ny * o; b.x -= nx * o; b.y -= ny * o;
       }
     }
-
     // repairs: 2+ people = full speed, solo = slow so nobody gets stuck
     for (const s of this.st) {
       if (!s.broken) continue;
@@ -356,10 +350,8 @@ if (s) {
         this.fl(s.x + s.w / 2, s.y - 10, 'FIXED! +25', '#7dff8a', 22);
       }
     }
-
     for (const q of this.puddles) q.life -= dt;
     this.puddles = this.puddles.filter(q => q.life > 0);
-
     for (const r of this.raccoons) {
       r.x += r.vx * dt;
       for (const p of this.players) {
@@ -371,20 +363,21 @@ if (s) {
       }
     }
     this.raccoons = this.raccoons.filter(r => r.x > -80 && r.x < W + 80);
-
-    // spawning scales with party size
+    // spawning scales with party size and difficulty
     if (this.rushT > 0) this.rushT -= dt;
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawnCustomer();
       const n = Math.max(1, this.players.length);
       const partyMult = [1.4, 1, .8, .7][Math.min(n, 4) - 1];
-      this.spawnT = clamp(8 - this.time / 40, 3.2, 8) * partyMult * (this.rushT > 0 ? .4 : 1) * rand(.8, 1.2);
+      this.spawnT = clamp(8 - this.time / 40, 3.2, 8) * partyMult * this.diff.spawn * (this.rushT > 0 ? .4 : 1) * rand(.8, 1.2);
     }
     this.eventT -= dt;
-    if (this.eventT <= 0) { this.chaos(); this.eventT = Math.max(9, rand(15, 25) - this.time / 30); }
+    if (this.eventT <= 0) {
+      this.chaos();
+      this.eventT = Math.max(9 * this.diff.event, rand(15, 25) * this.diff.event - this.time / 30);
+    }
     if (this.dark > 0) this.dark -= dt;
-
     for (const c of this.customers) {
       if (c.tempT > 0) c.tempT -= dt;
       if (c.flash > 0) c.flash -= dt;
@@ -404,7 +397,6 @@ if (s) {
     }
     this.customers = this.customers.filter(c => !(c.state === 'leaving' && c.lt > 1.2));
   }
-
   /* ---- snapshot ---- */
   heldLabel(h) {
     if (!h) return null;
@@ -421,6 +413,7 @@ if (s) {
     const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
     const s = {
       t: 'snap', time: r1(this.time), score: this.score, hearts: this.hearts, combo: this.combo,
+      maxHearts: this.maxHearts, diff: this.diffId,
       rush: this.rushT > 0, dark: r1(Math.max(0, this.dark)),
       players: this.players.map(p => ({
         id: p.id, name: p.name, color: p.color, x: r1(p.x), y: r1(p.y), face: p.face,
@@ -442,17 +435,14 @@ if (s) {
     this.ev = [];
     return s;
   }
-  stats() { return { score: this.score, served: this.served, time: Math.floor(this.time) }; }
+  stats() { return { score: this.score, served: this.served, time: Math.floor(this.time), diff: this.diffId }; }
 }
-
 /* ============================ parties & networking ============================ */
 const parties = new Map();
 let nextId = 1;
-
 const send = (ws, o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
 const broadcast = (party, o) => { const m = JSON.stringify(o); party.members.forEach(c => c.ws.readyState === 1 && c.ws.send(m)); };
 const cleanName = n => String(n || '').replace(/[<>]/g, '').trim().slice(0, 14) || 'Barista';
-
 function makeCode() {
   let c;
   do { c = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join(''); } while (parties.has(c));
@@ -460,12 +450,11 @@ function makeCode() {
 }
 function partyInfo(p) {
   return {
-    t: 'party', code: p.code, leader: p.leader, public: p.public, state: p.state, max: MAX_PLAYERS,
+    t: 'party', code: p.code, leader: p.leader, public: p.public, state: p.state, max: MAX_PLAYERS, diff: p.diff,
     members: p.members.map(m => ({ id: m.id, name: m.name, color: m.color, ready: m.ready }))
   };
 }
 const broadcastParty = p => broadcast(p, partyInfo(p));
-
 function addToParty(c, p) {
   c.party = p; c.ready = false;
   c.color = COLORS.find(col => !p.members.some(m => m.color === col)) || COLORS[0];
@@ -473,7 +462,6 @@ function addToParty(c, p) {
   broadcast(p, { t: 'chat', sys: true, msg: `${c.name} joined the party` });
   broadcastParty(p);
 }
-
 function leaveParty(c, closing) {
   const p = c.party; if (!p) return;
   c.party = null; c.ready = false;
@@ -487,12 +475,11 @@ function leaveParty(c, closing) {
   }
   if (!closing) send(c.ws, { t: 'left' });
 }
-
 function startGame(p) {
   p.state = 'play';
-  const game = new Game(p.members);
+  const game = new Game(p.members, p.diff);
   p.game = game;
-  broadcast(p, { t: 'start', layout: LAYOUT });
+  broadcast(p, { t: 'start', layout: LAYOUT, diff: p.diff });
   p.timer = setInterval(() => {
     game.tick();
     broadcast(p, game.snap());
@@ -508,7 +495,6 @@ function endGame(p) {
   broadcast(p, { t: 'over', stats });
   broadcastParty(p);
 }
-
 function handle(c, m) {
   if (!m || typeof m.t !== 'string') return;
   switch (m.t) {
@@ -518,13 +504,13 @@ function handle(c, m) {
         t: 'list',
         parties: [...parties.values()]
           .filter(p => p.public && p.state === 'lobby' && p.members.length < MAX_PLAYERS)
-          .map(p => ({ code: p.code, leader: (p.members.find(x => x.id === p.leader) || {}).name, count: p.members.length, max: MAX_PLAYERS }))
+          .map(p => ({ code: p.code, leader: (p.members.find(x => x.id === p.leader) || {}).name, count: p.members.length, max: MAX_PLAYERS, diff: p.diff }))
       });
       break;
     case 'create': {
       leaveParty(c, true);
       if (m.name) c.name = cleanName(m.name);
-      const p = { code: makeCode(), leader: c.id, public: !!m.public, members: [], state: 'lobby', game: null, timer: null };
+      const p = { code: makeCode(), leader: c.id, public: !!m.public, diff: DIFFS[m.diff] ? m.diff : 'normal', members: [], state: 'lobby', game: null, timer: null };
       parties.set(p.code, p);
       addToParty(c, p);
       break;
@@ -541,6 +527,13 @@ function handle(c, m) {
       break;
     }
     case 'public': if (c.party && c.party.leader === c.id) { c.party.public = !!m.v; broadcastParty(c.party); } break;
+    case 'diff':
+      if (c.party && c.party.leader === c.id && c.party.state === 'lobby' && DIFFS[m.v]) {
+        c.party.diff = m.v;
+        broadcast(c.party, { t: 'chat', sys: true, msg: `Difficulty set to ${m.v.toUpperCase()}` });
+        broadcastParty(c.party);
+      }
+      break;
     case 'ready': if (c.party && c.party.state === 'lobby') { c.ready = !!m.v; broadcastParty(c.party); } break;
     case 'start': {
       const p = c.party;
@@ -557,7 +550,6 @@ function handle(c, m) {
     case 'leave': leaveParty(c); break;
   }
 }
-
 function onConnection(ws) {
   const c = { id: nextId++, ws, name: 'Barista', color: COLORS[0], ready: false, party: null, alive: true };
   ws._c = c;
@@ -565,20 +557,18 @@ function onConnection(ws) {
   ws.on('message', raw => {
     if (raw.length > 2000) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
-    handle(c, m);
+    try { handle(c, m); } catch (err) { console.error('handler error:', err); }
   });
   ws.on('close', () => leaveParty(c, true));
   ws.on('error', () => {});
   send(ws, { t: 'welcome', id: c.id });
 }
-
 function lanIPs() {
   const out = [];
   for (const list of Object.values(os.networkInterfaces()))
     for (const i of list || []) if (i.family === 'IPv4' && !i.internal) out.push(i.address);
   return out;
 }
-
 function start(port = 3000) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
@@ -606,7 +596,6 @@ function start(port = 3000) {
     });
   });
 }
-
 module.exports = { start, lanIPs };
 if (require.main === module) start(process.env.PORT || 3000);
 process.on('uncaughtException', e => console.error('Server error:', e));
