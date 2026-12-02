@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,12 +7,14 @@
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:#1e1411;color:#f5e6d3;font-family:system-ui,Segoe UI,Arial,sans-serif;
     display:flex;align-items:center;justify-content:center;overflow:hidden}
+  body.att{justify-content:flex-start;padding-left:3vw}
+  body.att #menu, body.att #lobby{width:min(560px,94vw)}
   .hidden{display:none!important}
-  .screen{width:min(720px,94vw);max-height:96vh;overflow:auto;background:#2b1a10;border:2px solid #6b3f23;border-radius:16px;padding:22px 26px;box-shadow:0 0 40px #000a}
+  .screen{position:relative;z-index:2;width:min(720px,94vw);max-height:96vh;overflow:auto;background:rgba(43,26,16,.92);border:2px solid #6b3f23;border-radius:16px;padding:22px 26px;box-shadow:0 0 40px #000a}
   h1{margin:0 0 4px;color:#ffd27a;font-size:30px;text-align:center}
   .sub{text-align:center;color:#e9c9a0;font-style:italic;margin-bottom:16px}
   label{font-size:13px;color:#e9c9a0;display:block;margin:10px 0 4px}
-  input[type=text]{width:100%;padding:9px 11px;border-radius:8px;border:1px solid #6b3f23;background:#1e1411;color:#fff;font-size:15px}
+  input[type=text],select{width:100%;padding:9px 11px;border-radius:8px;border:1px solid #6b3f23;background:#1e1411;color:#fff;font-size:15px}
   button{padding:10px 16px;border:0;border-radius:9px;background:#c98a1b;color:#1e1411;font-weight:700;font-size:15px;cursor:pointer}
   button:hover{filter:brightness(1.12)} button:disabled{opacity:.4;cursor:not-allowed}
   button.ghost{background:#4a2f20;color:#f5e6d3} button.green{background:#5fe06b}
@@ -32,7 +33,7 @@
   #log{height:130px;overflow:auto;background:#1e1411;border-radius:8px;padding:8px;font-size:13px;margin-bottom:6px}
   #log .sys{color:#a89;font-style:italic}
   small{display:block;color:#bfa;opacity:.8;text-align:center;margin-top:8px;line-height:1.5}
-  #game{position:fixed;inset:0;background:#8fd8ff}
+  #game{position:fixed;inset:0;background:#8fd8ff;z-index:1}
   #gl,#ui{position:absolute;inset:0;width:100%;height:100%}
   #gl canvas{display:block}
   #ui{pointer-events:none}
@@ -44,7 +45,6 @@
 </style>
 </head>
 <body>
-
 <!-- ============ MENU ============ -->
 <div id="menu" class="screen">
   <h1>☕ Brew-Haha: Chaos Café</h1>
@@ -66,13 +66,20 @@
   <div id="hostInfo"></div>
   <div id="status"></div>
 </div>
-
 <!-- ============ LOBBY ============ -->
 <div id="lobby" class="screen hidden">
   <h1>🎉 Party <span id="code"></span></h1>
   <div class="sub">Share the code. Everyone readies up. The leader starts the shift.</div>
   <div class="row"><button id="copy" class="ghost">📋 Copy code</button>
     <label style="margin:0;display:flex;gap:8px;align-items:center;flex:none"><input type="checkbox" id="pub"> Public party</label></div>
+  <div class="row">
+    <label style="margin:0;flex:none">🎚️ Difficulty</label>
+    <select id="diff">
+      <option value="chill">😌 Chill: patient customers, fewer disasters</option>
+      <option value="normal" selected>☕ Normal</option>
+      <option value="chaos">🔥 Chaos: 3 hearts, fast &amp; angry, 1.5x money</option>
+    </select>
+  </div>
   <ul id="members"></ul>
   <div id="log"></div>
   <input type="text" id="chatin" placeholder="Say something… (Enter)" maxlength="120">
@@ -83,11 +90,10 @@
   </div>
   <div id="lobbyMsg"></div>
   <small>
-    Move: <b>WASD</b> / <b>Arrows</b> &nbsp;•&nbsp; Interact: <b>Space</b> / <b>E</b> / <b>Enter</b> &nbsp;•&nbsp; Emotes: <b>1-4</b> &nbsp;•&nbsp; Camera: <b>C</b> &nbsp;•&nbsp; Fullscreen: <b>F11</b><br>
+    Move: <b>WASD</b> / <b>Arrows</b>  •  Interact: <b>Space</b> / <b>E</b> / <b>Enter</b>  •  Emotes: <b>1-4</b>  •  Camera: <b>C</b> (3 views, including first person)  •  Fullscreen: <b>F11</b><br>
     📦 Grab crates from the <b>storeroom</b> (left wall) and carry them to the <b>espresso machine</b> or the matching <b>fridge milk</b>.
   </small>
 </div>
-
 <!-- ============ GAME ============ -->
 <div id="game" class="hidden">
   <div id="gl"></div><canvas id="ui"></canvas>
@@ -97,7 +103,6 @@
     <button id="tutSkip" class="ghost">⏭ Skip tutorial</button>
   </div>
 </div>
-
 <div id="over" class="hidden">
   <div class="screen">
     <h1>😵 CAFÉ CLOSED</h1>
@@ -107,7 +112,6 @@
     <div class="row"><button id="back" class="green">Back to lobby</button></div>
   </div>
 </div>
-
 <!-- ============ FIRST-LAUNCH WELCOME ============ -->
 <div id="welcome" class="modal hidden">
   <div class="screen" style="text-align:center;max-width:520px">
@@ -120,25 +124,23 @@
     <small>You can play it any time from the main menu (🎓 Tutorial).</small>
   </div>
 </div>
-
 <script src="three.min.js"></script>
 <script>
 /* Set to your hosted server (e.g. 'wss://brewhaha.onrender.com') so friends only need a party code. */
-const DEFAULT_PUBLIC_SERVER = '';
-
+const DEFAULT_PUBLIC_SERVER = 'wss://brew-haha.onrender.com';
 const $ = id => document.getElementById(id);
 const EMO = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const TXT = 'system-ui,Segoe UI,Arial,sans-serif';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
 const THREE_OK = typeof THREE !== 'undefined';
-
 let ws = null, myId = null, party = null, layout = null, snap = null;
-let inGame = false, playing = false, tutorial = null;
+let inGame = false, playing = false, tutorial = null, attract = false;
 let banner = null, shake = 0, floaters = [], camMode = 0, snapAt = performance.now();
+let yaw = 0, pitch = 0, camToast = null;
 const view = {};
 let best = +localStorage.getItem('bh_best') || 0;
-
 const MILKS = {
   whole:  { icon: '🥛', label: 'Whole',  color: 0xffffff },
   oat:    { icon: '🌾', label: 'Oat',    color: 0xe6c27a },
@@ -146,7 +148,8 @@ const MILKS = {
   soy:    { icon: '🌱', label: 'Soy',    color: 0x9ccc65 }
 };
 const MILK_IDS = Object.keys(MILKS);
-
+const DIFF_LABEL = { chill: '😌 Chill', normal: '☕ Normal', chaos: '🔥 Chaos' };
+const DIFF_COL = { chill: '#7dff8a', normal: '#ffe9a8', chaos: '#ff6b6b' };
 /* ---------------- sound ---------------- */
 let AC;
 function beep(f, d = .1, type = 'square', v = .04, slide = 0) {
@@ -169,7 +172,6 @@ const sfx = {
   pour: () => beep(600, .1, 'triangle', .05),
   trash: () => beep(200, .12, 'triangle')
 };
-
 /* ---------------- menu / networking ---------------- */
 function defaultServer() {
   const saved = localStorage.getItem('bh_server'); if (saved) return saved;
@@ -180,16 +182,20 @@ function defaultServer() {
 $('server').value = defaultServer();
 $('name').value = localStorage.getItem('bh_name') || '';
 if (!window.native) $('hostRow').classList.add('hidden');
-
 const status = t => { $('status').textContent = t || ''; };
 const showScreen = n => {
   ['menu', 'lobby'].forEach(s => $(s).classList.toggle('hidden', s !== n));
-  $('game').classList.toggle('hidden', n !== 'game');
-  if (n === 'game' && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const was = attract;
+  try { attract = n !== 'game' && THREE_OK && !!initGL(); } catch (e) { attract = false; }
+  document.body.classList.toggle('att', attract);
+  $('game').classList.toggle('hidden', n !== 'game' && !attract);
+  if (n === 'game') { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+  else if (document.pointerLockElement) document.exitPointerLock();
+  if (attract && !was) attractInit();
+  applyView();
 };
 const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 const myName = () => { const n = $('name').value.trim(); localStorage.setItem('bh_name', n); return n; };
-
 function connect() {
   return new Promise((res, rej) => {
     if (ws && ws.readyState === 1) return res();
@@ -203,13 +209,29 @@ function connect() {
     s.onopen = () => { opened = true; ws = s; send({ t: 'hello', name: myName() }); status(''); res(); };
     s.onerror = () => { if (!opened) rej(new Error('Could not reach the server. Check the address.')); };
     s.onclose = () => {
-      if (ws === s) { ws = null; inGame = false; playing = false; party = null; $('over').classList.add('hidden'); showScreen('menu'); status('Disconnected from server.'); }
+      if (ws === s) {
+        ws = null; inGame = false; playing = false; party = null; tutorial = null;
+        $('over').classList.add('hidden'); $('tut').classList.add('hidden');
+        showScreen('menu'); status('Disconnected from server.');
+      }
     };
     s.onmessage = e => onMsg(JSON.parse(e.data));
   });
 }
-async function run(fn) { try { await connect(); fn(); } catch (e) { status(e.message); } }
-
+async function connectWithRetry() {
+  const url = $('server').value.trim();
+  const slow = /onrender\.com|railway\.app|fly\.dev|herokuapp\.com/.test(url);
+  const tries = slow ? 8 : 1;
+  for (let i = 0; i < tries; i++) {
+    try { await connect(); return; }
+    catch (e) {
+      if (i === tries - 1 || e.message === 'Bad server address') throw e;
+      status('Waking up the free server… try ' + (i + 2) + ' of ' + tries);
+      await new Promise(r => setTimeout(r, 6000));
+    }
+  }
+}
+async function run(fn) { try { await connectWithRetry(); fn(); } catch (e) { status(e.message); } }
 $('create').onclick = () => run(() => send({ t: 'create', name: myName(), public: false }));
 $('createPub').onclick = () => run(() => send({ t: 'create', name: myName(), public: true }));
 $('join').onclick = () => run(() => send({ t: 'join', name: myName(), code: $('joinCode').value }));
@@ -223,10 +245,10 @@ $('host').onclick = async () => {
     status('');
   } catch (e) { status('Could not start server: ' + e.message); }
 };
-
 /* ---------------- lobby ---------------- */
 $('copy').onclick = () => { if (party) navigator.clipboard && navigator.clipboard.writeText(party.code); $('lobbyMsg').textContent = 'Code copied!'; };
 $('pub').onchange = e => send({ t: 'public', v: e.target.checked });
+$('diff').onchange = e => send({ t: 'diff', v: e.target.value });
 $('ready').onclick = () => { const me = party.members.find(m => m.id === myId); send({ t: 'ready', v: !(me && me.ready) }); };
 $('start').onclick = () => send({ t: 'start' });
 $('leave').onclick = () => send({ t: 'leave' });
@@ -234,7 +256,6 @@ $('chatin').addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.value.trim()) { send({ t: 'chat', msg: e.target.value }); e.target.value = ''; }
 });
 $('back').onclick = () => { $('over').classList.add('hidden'); inGame = false; showScreen(party ? 'lobby' : 'menu'); renderLobby(); };
-
 function renderLobby() {
   if (!party) return;
   $('code').textContent = party.code;
@@ -253,6 +274,7 @@ function renderLobby() {
   $('ready').textContent = me && me.ready ? '❌ Unready' : '✅ Ready';
   $('start').classList.toggle('hidden', !isLeader);
   $('pub').disabled = !isLeader; $('pub').checked = party.public;
+  $('diff').disabled = !isLeader; $('diff').value = party.diff || 'normal';
 }
 function addChat(m) {
   const d = document.createElement('div');
@@ -268,13 +290,12 @@ function renderList(list) {
   if (!list.length) { box.innerHTML = '<div style="padding:8px;color:#a89">No public parties right now. Create one!</div>'; return; }
   list.forEach(p => {
     const d = document.createElement('div'); d.className = 'party';
-    const t = document.createElement('span'); t.textContent = `${p.code}  •  ${p.leader || '?'}'s café  •  ${p.count}/${p.max}`;
+    const t = document.createElement('span'); t.textContent = `${p.code}  •  ${p.leader || '?'}'s café  •  ${p.count}/${p.max}` + (p.diff ? '  •  ' + (DIFF_LABEL[p.diff] || p.diff) : '');
     const b = document.createElement('button'); b.textContent = 'Join';
     b.onclick = () => send({ t: 'join', name: myName(), code: p.code });
     d.append(t, b); box.appendChild(d);
   });
 }
-
 function onMsg(m) {
   switch (m.t) {
     case 'welcome': myId = m.id; break;
@@ -287,6 +308,7 @@ function onMsg(m) {
       if (!initGL()) { alert('three.min.js is missing from the client folder. See the setup steps.'); break; }
       tutorial = null; $('tut').classList.add('hidden');
       layout = m.layout; snap = null; inGame = true; playing = true; floaters = []; banner = null;
+      yaw = 0; pitch = 0;
       Object.keys(view).forEach(k => delete view[k]);
       $('over').classList.add('hidden'); showScreen('game'); rebuildWorld(); break;
     case 'snap':
@@ -300,20 +322,40 @@ function onMsg(m) {
         else if (e.e === 'shake') shake = e.v;
       }
       break;
-    case 'over':
+    case 'over': {
       playing = false;
+      if (document.pointerLockElement) document.exitPointerLock();
       if (m.stats.score > best) { best = m.stats.score; localStorage.setItem('bh_best', best); }
       const mm = Math.floor(m.stats.time / 60), ss = String(m.stats.time % 60).padStart(2, '0');
-      $('overStats').innerHTML = `Final score: <b>$${m.stats.score}</b><br>Customers served: <b>${m.stats.served}</b><br>Survived: <b>${mm}:${ss}</b><br>Your best: $${best}`;
+      $('overStats').innerHTML = `Final score: <b>$${m.stats.score}</b><br>Customers served: <b>${m.stats.served}</b><br>Survived: <b>${mm}:${ss}</b><br>Difficulty: <b>${DIFF_LABEL[m.stats.diff] || 'Normal'}</b><br>Your best: $${best}`;
       $('over').classList.remove('hidden'); break;
+    }
   }
 }
-
 /* ---------------- input ---------------- */
 const codes = new Set();
 const groups = { u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], a: ['Space', 'KeyE', 'Enter', 'KeyF'] };
 const allKeys = new Set(Object.values(groups).flat());
-const inp = k => groups[k].some(c => codes.has(c)) ? 1 : 0;
+const rawKey = c => codes.has(c);
+/* Direction keys. In first person, W/S go where you look and A/D strafe (snapped to 8 directions for the server). */
+function dirInput() {
+  const k = rawKey;
+  if (camMode === 2 && !attract) {
+    const fw = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
+    const st = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+    const o = { u: 0, d: 0, l: 0, r: 0 };
+    if (!fw && !st) return o;
+    const dx = fw * -Math.sin(yaw) + st * Math.cos(yaw), dz = fw * -Math.cos(yaw) + st * -Math.sin(yaw);
+    const len = Math.hypot(dx, dz) || 1, nx = dx / len, nz = dz / len;
+    if (nx > .38) o.r = 1; if (nx < -.38) o.l = 1; if (nz > .38) o.d = 1; if (nz < -.38) o.u = 1;
+    return o;
+  }
+  return {
+    u: k('KeyW') || k('ArrowUp') ? 1 : 0, d: k('KeyS') || k('ArrowDown') ? 1 : 0,
+    l: k('KeyA') || k('ArrowLeft') ? 1 : 0, r: k('KeyD') || k('ArrowRight') ? 1 : 0
+  };
+}
+const inp = k => k === 'a' ? (groups.a.some(rawKey) ? 1 : 0) : dirInput()[k];
 let lastIn = '';
 function pushInput() {
   const o = { t: 'in' };
@@ -321,16 +363,36 @@ function pushInput() {
   const s = JSON.stringify(o);
   if (s !== lastIn) { lastIn = s; send(o); }
 }
+function lockMouse() {
+  if (tutorial) return;
+  const el = $('game');
+  try { const r = el.requestPointerLock && el.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+}
+function setCam(m) {
+  camMode = m;
+  camToast = { text: ['🎥 Camera: whole café', '🎥 Camera: follow you', '🎥 FIRST PERSON: mouse looks, W/S walk, A/D strafe'][m], t: 2.4 };
+  if (m === 2) lockMouse(); else if (document.pointerLockElement) document.exitPointerLock();
+  if (!tutorial) pushInput();
+}
 addEventListener('keydown', e => {
   if (!inGame || e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape' && tutorial) { tutEnd(); return; }
-  if (e.code === 'KeyC' && !e.repeat) { camMode ^= 1; return; }
+  if (e.code === 'KeyC' && !e.repeat) { setCam((camMode + 1) % 3); return; }
   if (allKeys.has(e.code)) { e.preventDefault(); codes.add(e.code); pushInput(); }
   if (/^Digit[1-4]$/.test(e.code) && !e.repeat && !tutorial) send({ t: 'emote', i: +e.code.slice(5) - 1 });
 });
 addEventListener('keyup', e => { if (codes.delete(e.code)) pushInput(); });
 addEventListener('blur', () => { codes.clear(); pushInput(); });
-
+addEventListener('mousemove', e => {
+  if (!inGame || attract || camMode !== 2) return;
+  if (document.pointerLockElement || (e.buttons & 1)) {
+    yaw -= e.movementX * .0028;
+    pitch = clamp(pitch - e.movementY * .0028, -1.2, 1.2);
+  }
+});
+$('game').addEventListener('mousedown', e => {
+  if (inGame && !attract && camMode === 2 && !tutorial && !document.pointerLockElement && !(e.target.closest && e.target.closest('button'))) lockMouse();
+});
 /* =====================================================================
    3D WORLD
    1 world unit = 40 server pixels.  x3 = (px-480)/40,  z3 = (py-320)/40
@@ -341,7 +403,6 @@ let puddleMeshes = [];
 const camPos = THREE_OK ? new THREE.Vector3(0, 14, 13.5) : null, camLook = THREE_OK ? new THREE.Vector3(0, 0, -.5) : null;
 const DAY_BG = THREE_OK ? new THREE.Color(0x8fd8ff) : null, NIGHT_BG = THREE_OK ? new THREE.Color(0x070b1c) : null;
 const tmpCol = THREE_OK ? new THREE.Color() : null;
-
 const matCache = {};
 function mat(c, o) {
   const k = c + '|' + (o ? JSON.stringify(o) : '');
@@ -358,11 +419,10 @@ const sph = (r, c, x, y, z, ws, hs, o) => mesh(new THREE.SphereGeometry(r, ws ||
 const cone = (r, h, c, x, y, z, seg) => mesh(new THREE.ConeGeometry(r, h, seg || 8), c, x, y, z);
 function disposeObj(o) { o.traverse(n => { if (n.geometry) n.geometry.dispose(); }); if (o.parent) o.parent.remove(o); }
 const easeOutBack = e => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(e - 1, 3) + c1 * Math.pow(e - 1, 2); };
-
 function initGL() {
   if (worldReady) return true;
   if (!THREE_OK) return false;
-  renderer = new THREE.WebGLRenderer({ antialias: true });
+  try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { return false; }
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   $('gl').appendChild(renderer.domElement);
@@ -382,7 +442,6 @@ function initGL() {
   arrow.rotation.x = Math.PI; arrow.visible = false; scene.add(arrow);
   worldReady = true; resize(); return true;
 }
-
 function buildScenery() {
   let seed = 11; const sr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   // checkered floor
@@ -447,7 +506,6 @@ function buildScenery() {
     scene.add(sph(.7, 0x4caf50, x, 1.2, z, 8, 6));
   }
 }
-
 /* ---------- characters ---------- */
 function buildPerson(o) {
   const g = new THREE.Group(), U = {}; g.userData = U;
@@ -547,7 +605,6 @@ function buildRaccoon() {
   for (const [x, z] of [[-.25, .45], [.25, .45], [-.25, -.4], [.25, -.4]]) { const l = cyl(.08, .08, .35, 0x37474f, x, .17, z, 6); g.add(l); U.legs.push(l); }
   g.scale.setScalar(1.3); return g;
 }
-
 /* ---------- stations ---------- */
 function buildStation(s) {
   const g = new THREE.Group(), sw = s.w / 40, sd = s.h / 40;
@@ -621,9 +678,8 @@ function rebuildWorld() {
   camPos.set(0, 14, 13.5); camLook.set(0, 0, -.5);
   arrow.visible = false; hl.visible = false;
 }
-
 /* ---------- shared helpers ---------- */
-const selfId = () => tutorial ? 'tut' : myId;
+const selfId = () => attract ? 'none' : tutorial ? 'tut' : myId;
 function nearSt(p) {
   let b = null, bd = 1e9;
   for (const s of layout) {
@@ -651,14 +707,12 @@ function buildLayout() {
   ['beans', ...MILK_IDS].forEach((it, i) => L.push({ id: 'sh_' + it, kind: 'shelf', item: it, x: 0, y: 250 + i * 58, w: 68, h: 52, label: it === 'beans' ? 'Beans' : MILKS[it].label, icon: it === 'beans' ? '🌰' : MILKS[it].icon, color: '#8a6a4a' }));
   return L;
 }
-
 /* ---------- per-frame 3D sync ---------- */
 let hiCust = null;
 function sync(T, dt) {
   const since = Math.min(.1, (performance.now() - snapAt) / 1000);
   const dyn = {}; snap.st.forEach(s => dyn[s.id] = s);
   for (const s of layout) { const g = SG.get(s.id); if (g && s.kind !== 'counter') updStation(g, dyn[s.id], T); }
-
   // players
   const seenP = new Set();
   for (const p of snap.players) {
@@ -681,7 +735,6 @@ function sync(T, dt) {
     o.g.position.set(x3, 0, z3); o.g.rotation.y = o.face; o.g.rotation.z = p.stun ? Math.sin(T * 30) * .3 : 0;
   }
   for (const [k, o] of PO) if (!seenP.has(k)) { disposeObj(o.g); PO.delete(k); }
-
   // customers
   const seenC = new Set();
   for (const c of snap.customers) {
@@ -710,7 +763,6 @@ function sync(T, dt) {
     g.position.set(xx, y, zz); g.rotation.y = rotY; g.scale.setScalar(sc);
   }
   for (const [k, o] of CO) if (!seenC.has(k)) { disposeObj(o.g); CO.delete(k); }
-
   // raccoons
   const seenR = new Set();
   for (const r of snap.raccoons) {
@@ -722,7 +774,6 @@ function sync(T, dt) {
     o.g.userData.legs.forEach((l, i) => { l.position.y = .17 + Math.max(0, Math.sin(T * 18 + i * 1.6)) * .1; });
   }
   for (const [k, o] of RO) if (!seenR.has(k)) { disposeObj(o.g); RO.delete(k); }
-
   // puddles
   snap.puddles.forEach((q, i) => {
     let m = puddleMeshes[i];
@@ -735,7 +786,6 @@ function sync(T, dt) {
     m.material.opacity = .6 * clamp(q.life / 3, 0, 1);
   });
   for (let i = snap.puddles.length; i < puddleMeshes.length; i++) puddleMeshes[i].visible = false;
-
   // highlight for station nearest to me
   hl.visible = false; hiCust = null;
   const meP = snap.players.find(p => p.id === selfId()), meV = view[selfId()];
@@ -749,16 +799,14 @@ function sync(T, dt) {
       for (const c of snap.customers) if (c.state === 'waiting' && Math.abs(c.x - meV.x) < bd) { bd = Math.abs(c.x - meV.x); hiCust = c.id; }
     }
   }
-
   // tutorial arrow
-  if (tutorial) {
+  if (tutorial && !attract) {
     const tg = TUT[tutorial.step].tg; let ax = null, az = null;
     if (tg === 'counter') { az = -3.1; ax = tutorial.c ? (tutorial.c.x - 480) / 40 : 0; }
     else if (tg) { const g = SG.get(tg); if (g) { ax = g.position.x; az = g.position.z; } }
     arrow.visible = ax !== null;
     if (ax !== null) arrow.position.set(ax, 4.1 + Math.sin(T * 5) * .25, az);
   } else arrow.visible = false;
-
   // darkness
   const k = snap.dark > 0 ? Math.min(1, snap.dark * 2) : 0;
   hemi.intensity = .85 * (1 - .88 * k); sun.intensity = .95 * (1 - .92 * k);
@@ -767,30 +815,49 @@ function sync(T, dt) {
     const p = snap.players[i], v = p && view[p.id];
     if (v) { l.position.set((v.x - 480) / 40, 2.8, (v.y - 320) / 40); l.intensity = 1.8 * k; } else l.intensity = 0;
   });
-
   // camera
   const asp = camera.aspect, kk = Math.max(1, 1.78 / asp);
-  let tp, tl;
   const mo = PO.get(selfId());
-  if (camMode === 1 && mo) { tp = [mo.px, 7.5, mo.pz + 8.5]; tl = [mo.px, .8, mo.pz - 2.5]; }
+  const fpv = !attract && camMode === 2 && !!mo;
+  if (mo) mo.g.visible = !fpv;
+  let tp, tl, a = Math.min(1, dt * 4);
+  if (attract) {
+    const sx = Math.sin(T * .12);
+    tp = [sx * 4, 9.5 + Math.sin(T * .09), 15.5]; tl = [sx * 1.5, 1.3, -2.5]; a = Math.min(1, dt * 2);
+  } else if (fpv) {
+    const cp = Math.cos(pitch);
+    tp = [mo.px, 1.8, mo.pz];
+    tl = [mo.px - Math.sin(yaw) * cp, 1.8 + Math.sin(pitch), mo.pz - Math.cos(yaw) * cp];
+    a = 1;
+  } else if (camMode === 1 && mo) { tp = [mo.px, 7.5, mo.pz + 8.5]; tl = [mo.px, .8, mo.pz - 2.5]; }
   else { tp = [0, 14 * kk, 13.5 * kk]; tl = [0, 0, -.5]; }
-  const a = Math.min(1, dt * 4);
+  const wantFov = fpv ? 72 : 45;
+  if (camera.fov !== wantFov) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
   camPos.x += (tp[0] - camPos.x) * a; camPos.y += (tp[1] - camPos.y) * a; camPos.z += (tp[2] - camPos.z) * a;
   camLook.x += (tl[0] - camLook.x) * a; camLook.y += (tl[1] - camLook.y) * a; camLook.z += (tl[2] - camLook.z) * a;
   camera.position.copy(camPos);
   if (shake > 0) camera.position.add(new THREE.Vector3(rand(-.15, .15), rand(-.15, .15), 0));
   camera.lookAt(camLook); camera.updateMatrixWorld();
 }
-
 /* =====================================================================
    2D OVERLAY (labels, bubbles, tickets, HUD)
    ===================================================================== */
 let X, VW = 800, VH = 600, UU = 1, dpr = 1;
 const _v = THREE_OK ? new THREE.Vector3() : null;
+/* In the menu the panel is on the left, so shift the 3D scene to the right to keep it visible. */
+function applyView() {
+  if (!camera) return;
+  if (attract && VW > 900) {
+    const panel = Math.min(560, VW * .94) + VW * .03;
+    const sh = clamp(panel / 2, 0, VW * .2);
+    camera.setViewOffset(VW, VH, -sh, 0, VW, VH);
+  } else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
 function resize() {
   VW = innerWidth; VH = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
   if (renderer) renderer.setSize(VW, VH);
-  if (camera) { camera.aspect = VW / VH; camera.updateProjectionMatrix(); }
+  if (camera) { camera.aspect = VW / VH; applyView(); }
   const ui = $('ui'); ui.width = VW * dpr; ui.height = VH * dpr;
   X = ui.getContext('2d'); X.setTransform(dpr, 0, 0, dpr, 0, 0);
   UU = clamp(Math.min(VW / 1100, VH / 680), .75, 1.5);
@@ -873,6 +940,7 @@ function drawCustomerUI(c, T) {
 }
 function drawPlayerUI(p) {
   const v = view[p.id], o = PO.get(p.id); if (!v || !o) return;
+  if (p.id === selfId() && camMode === 2 && !attract) return;
   const u = UU, x3 = (v.x - 480) / 40, z3 = (v.y - 320) / 40;
   const fp = P3(x3, 0, z3 + .55);
   if (fp.vis) {
@@ -889,24 +957,48 @@ function drawPlayerUI(p) {
   }
   if (p.say) bubble(p.say, hp.x, hp.y - (p.held ? 18 : 0) * u, 190, 'rgba(0,0,0,.8)', '#fff');
 }
+function drawFP() {
+  const u = UU, cx = VW / 2, cy = VH / 2;
+  X.strokeStyle = 'rgba(255,255,255,.9)'; X.lineWidth = 2 * u;
+  X.beginPath(); X.arc(cx, cy, 7 * u, 0, Math.PI * 2); X.stroke();
+  X.fillStyle = 'rgba(255,255,255,.9)'; X.fillRect(cx - u, cy - u, 2 * u, 2 * u);
+  const me = snap.players.find(p => p.id === selfId());
+  if (me && me.held) {
+    X.font = fE(28); const w = X.measureText(me.held).width + 24 * u, h = 46 * u, y = VH - 80 * u;
+    X.fillStyle = 'rgba(255,255,255,.95)'; rr(cx - w / 2, y - h / 2, w, h, 12 * u); X.fill();
+    X.strokeStyle = me.color; X.lineWidth = 3 * u; X.stroke();
+    X.fillStyle = '#000'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(me.held, cx, y + 1 * u);
+  }
+  if (me && me.say) bubble(me.say, cx, VH * .62, 220, 'rgba(0,0,0,.8)', '#fff');
+  if (!document.pointerLockElement) {
+    X.font = fT(12, 1); X.textAlign = 'center'; X.textBaseline = 'middle';
+    const t = 'Click to capture the mouse  •  or hold left button / ◀ ▶ to look around';
+    const w = X.measureText(t).width + 20 * u;
+    X.fillStyle = 'rgba(0,0,0,.6)'; rr(cx - w / 2, VH - 38 * u - 120 * u, w, 24 * u, 8 * u); X.fill();
+    X.fillStyle = '#fff'; X.fillText(t, cx, VH - 26 * u - 120 * u);
+  }
+}
 function drawHUD(T) {
   const u = UU, h = 32 * u;
   X.fillStyle = 'rgba(0,0,0,.72)'; X.fillRect(0, 0, VW, h);
   X.textBaseline = 'middle'; X.font = fT(16, 1); X.fillStyle = '#ffe9a8'; X.textAlign = 'left';
   X.fillText('💰 $' + snap.score, 14 * u, h / 2);
-  if (snap.combo > 1) { X.fillStyle = '#7dff8a'; X.fillText('🔥 x' + (1 + Math.min(snap.combo, 5) * .2).toFixed(1), 130 * u, h / 2); }
+  if (snap.combo > 1) { X.fillStyle = '#7dff8a'; X.fillText('🔥 x' + (1 + Math.min(snap.combo, 5) * .2).toFixed(1), 120 * u, h / 2); }
+  if (snap.diff) { X.font = fT(11, 1); X.fillStyle = DIFF_COL[snap.diff] || '#fff'; X.textAlign = 'left'; X.fillText((DIFF_LABEL[snap.diff] || '').toUpperCase(), 215 * u, h / 2); }
+  const mh = snap.maxHearts || 5;
   X.textAlign = 'center'; X.font = fE(16); X.fillStyle = '#fff';
-  X.fillText('❤️'.repeat(snap.hearts) + '🖤'.repeat(Math.max(0, 5 - snap.hearts)), VW / 2, h / 2);
+  X.fillText('❤️'.repeat(Math.max(0, snap.hearts)) + '🖤'.repeat(Math.max(0, mh - snap.hearts)), VW / 2, h / 2);
   if (snap.rush) { X.font = fT(14, 1); X.fillStyle = '#ff5252'; X.fillText('🚨 RUSH 🚨', VW / 2 + 150 * u, h / 2); }
   X.textAlign = 'right'; X.font = fT(15, 1); X.fillStyle = '#ffe9a8';
   const m = Math.floor(snap.time / 60), s = Math.floor(snap.time % 60);
   X.fillText((party && !tutorial ? '🎉 ' + party.code + '   ' : '') + '⏱ ' + m + ':' + String(s).padStart(2, '0') + '   🏆 $' + best, VW - 14 * u, h / 2);
   X.textAlign = 'left'; X.font = fT(11); X.fillStyle = 'rgba(0,0,0,.55)';
-  X.fillRect(0, VH - 22 * u, 330 * u, 22 * u);
-  X.fillStyle = '#fff'; X.fillText('C: camera   •   1: restock  2: nice  3: help  4: oops', 8 * u, VH - 11 * u);
+  X.fillRect(0, VH - 22 * u, 480 * u, 22 * u);
+  X.fillStyle = '#fff'; X.fillText('C: camera (overview / follow / first person)   •   1: restock  2: nice  3: help  4: oops', 8 * u, VH - 11 * u);
 }
 function renderUI(T) {
   X.setTransform(dpr, 0, 0, dpr, 0, 0); X.clearRect(0, 0, VW, VH);
+  if (attract) { snap.customers.forEach(c => drawCustomerUI(c, T)); return; }
   const dyn = {}; snap.st.forEach(s => dyn[s.id] = s);
   for (const s of layout) { if (s.kind === 'counter') continue; const g = SG.get(s.id); if (g) drawLabel(s, g, dyn[s.id] || {}, T); }
   snap.customers.forEach(c => drawCustomerUI(c, T));
@@ -918,6 +1010,14 @@ function renderUI(T) {
     X.strokeText(f.text, p.x, p.y - f.t * 50 * UU); X.fillStyle = f.color; X.fillText(f.text, p.x, p.y - f.t * 50 * UU); X.globalAlpha = 1;
   }
   drawHUD(T);
+  if (camMode === 2) drawFP();
+  if (camToast) {
+    const u = UU; X.globalAlpha = clamp(camToast.t / .5, 0, 1);
+    X.font = fT(14, 1); X.textAlign = 'center'; X.textBaseline = 'middle';
+    const w = X.measureText(camToast.text).width + 28 * u;
+    X.fillStyle = 'rgba(0,0,0,.72)'; rr(VW / 2 - w / 2, 44 * u, w, 30 * u, 10 * u); X.fill();
+    X.fillStyle = '#fff'; X.fillText(camToast.text, VW / 2, 59 * u); X.globalAlpha = 1;
+  }
   if (banner) {
     const u = UU; X.globalAlpha = clamp(banner.t / .5, 0, 1); X.textAlign = 'center'; X.textBaseline = 'middle';
     const bw = Math.min(660 * u, VW - 20), by = VH * .4;
@@ -926,12 +1026,11 @@ function renderUI(T) {
     X.font = fT(15, 1); X.fillStyle = '#fff'; X.fillText(banner.sub, VW / 2, by + 62 * u); X.globalAlpha = 1;
   }
 }
-
 /* =====================================================================
    TUTORIAL (local practice run, no server needed)
    ===================================================================== */
 const TUT = [
-  { tx: 'Welcome, barista! First, move around with W A S D or the arrow keys.', tg: null },
+  { tx: 'Welcome, barista! First, move around with W A S D or the arrow keys. (Press C to try other cameras!)', tg: null },
   { tx: 'Grab a 🥤 cup: walk to the Cups station (bottom-left) and press SPACE.', tg: 'cups' },
   { tx: 'Add espresso ☕: stand at the Espresso machine and press SPACE.', tg: 'E' },
   { tx: 'Now add 🥛 Whole milk from the fridge. Every milk type has its own slot!', tg: 'm_whole' },
@@ -958,12 +1057,12 @@ function tutStart() {
     p: { x: 480, y: 430, vx: 0, vy: 0, held: null, say: '', sayT: 0 },
     c: { id: 1, slot: 2, x: 480, name: 'Grandpa Gus', emoji: '👴', ghost: false, state: 'waiting', enter: 1, lt: 0, happy: false, f: .9, bubble: 'Back in my day coffee cost a nickel.', hot: false, flash: false, needs: [{ d: false, ic: '☕🥛' }] }
   };
-  snap = null; inGame = true; playing = true; floaters = []; banner = null; shake = 0;
+  snap = null; inGame = true; playing = true; floaters = []; banner = null; shake = 0; yaw = 0; pitch = 0;
   Object.keys(view).forEach(k => delete view[k]);
   showScreen('game'); rebuildWorld(); $('tut').classList.remove('hidden'); tutUI();
 }
 function tutEnd() {
-  tutorial = null; inGame = false; playing = false; snap = null;
+  tutorial = null; inGame = false; playing = false; snap = null; camToast = null;
   codes.clear(); $('tut').classList.add('hidden'); arrow && (arrow.visible = false);
   showScreen(party ? 'lobby' : 'menu');
 }
@@ -1049,7 +1148,7 @@ function tutSnap() {
   const T = tutorial, p = T.p;
   if (!view.tut) view.tut = { x: p.x, y: p.y };
   return {
-    t: 'snap', time: T.t, score: T.score, hearts: 5, combo: 0, rush: false, dark: 0,
+    t: 'snap', time: T.t, score: T.score, hearts: 5, maxHearts: 5, combo: 0, rush: false, dark: 0, diff: null,
     players: [{ id: 'tut', name: myName() || 'You', color: '#ff6b6b', x: p.x, y: p.y, face: 1, held: heldLabelC(p.held), stun: false, say: p.sayT > 0 ? p.say : '' }],
     customers: T.c ? [T.c] : [], puddles: [], raccoons: [],
     st: Object.values(T.st), ev: []
@@ -1061,13 +1160,126 @@ $('wPlay').onclick = () => { $('welcome').classList.add('hidden'); tutStart(); }
 $('wSkip').onclick = () => { $('welcome').classList.add('hidden'); localStorage.setItem('bh_tut_done', '1'); };
 if (!localStorage.getItem('bh_tut_done')) $('welcome').classList.remove('hidden');
 if (!THREE_OK) status('three.min.js is missing from the client folder. See the setup steps.');
-
+/* =====================================================================
+   MENU BACKGROUND: a live, scripted café (no server needed)
+   Customers queue at the counter, two baristas make drinks and serve them.
+   ===================================================================== */
+const ATT_NAMES = Object.keys(LOOKS);
+const ATT_SAY = {
+  'Grandpa Gus': 'Back in my day coffee cost a nickel.',
+  'Manager Madge': "I'd like to speak to the MANAGER.",
+  'Sugar Sally': "MORE SYRUP. I can't taste colors!",
+  'Sir Barksalot': 'Woof. (Translation: croissant. Now.)',
+  'Dairy Dave': "Moooo. (Whole milk only, pal.)",
+  'Vlad': 'Make it darker. DARKER.',
+  'Vegan Vince': 'Plant milk ONLY.',
+  'Nutty Nora': 'Almond. Only almond. ALMOND.',
+  'Cold Carl': 'Serve it HOT. Fresh, or I walk.',
+  'Influencer Ivy': "I need a drink AND a pastry for the 'gram.",
+  'Gary the Ghost': "Boooo... where's my drink?",
+  'Time-Traveler Tina': 'I already know how this ends. Coffee.'
+};
+const ATT_ORDERS = ['☕🥛', '☕☕', '☕🍯🥛', '☕🧊', '☕🧊🥛', '☕🌾', '☕🥜', '☕🍯🍯'];
+const ATT_THANKS = ['Hmph. Adequate.', 'Slay! Posting now 📸', 'Moo-velous.', 'Delightfully bleak.', 'Nutty perfection.', 'Finally... warmth.'];
+const ATT_MILK = ['🥛', '🌾', '🥜', '🌱'];
+let att = null;
+function attSpawn(pre) {
+  const A = att, free = [0, 1, 2, 3, 4].filter(i => !A.cust.some(c => c.slot === i));
+  if (!free.length) return;
+  const used = A.cust.map(c => c.name), names = ATT_NAMES.filter(n => !used.includes(n));
+  const name = pick(names.length ? names : ATT_NAMES), slot = pick(free);
+  A.cust.push({
+    id: A.cid++, slot, x: 100 + slot * 190, name,
+    state: pre ? 'waiting' : 'entering', enter: pre ? 1 : 0, lt: 0, happy: false,
+    f: pre ? rand(.45, .95) : 1, maxT: rand(30, 50), say: ATT_SAY[name] || 'One coffee, please!',
+    ic: name === 'Sir Barksalot' ? '🥐' : pick(ATT_ORDERS), temp: null
+  });
+}
+function attractInit() {
+  layout = buildLayout(); rebuildWorld();
+  Object.keys(view).forEach(k => delete view[k]);
+  const mk = i => ({ id: 'a' + i, name: ['Mia', 'Leo'][i], color: ['#ff6b6b', '#5ec2ff'][i], x: 300 + i * 200, y: 400, face: 1, step: i ? 1 : 0, wait: .3 + i * .8, held: null, cust: null, milk: i });
+  att = { t: 0, cid: 1, cust: [], spawnT: 2, bar: [mk(0), mk(1)] };
+  for (let i = 0; i < 4; i++) attSpawn(true);
+  camPos.set(0, 9.5, 15.5); camLook.set(0, 1.3, -2.5);
+}
+function attUpdate(dt) {
+  const A = att; if (!A) return;
+  A.t += dt;
+  for (const c of A.cust) {
+    if (c.state === 'entering') { c.enter += dt / .7; if (c.enter >= 1) { c.enter = 1; c.state = 'waiting'; } }
+    else if (c.state === 'waiting') {
+      c.f -= dt / c.maxT;
+      if (c.f <= 0) { c.state = 'leaving'; c.lt = 0; c.happy = false; c.temp = '1 STAR!!'; }
+    } else c.lt += dt;
+  }
+  A.cust = A.cust.filter(c => !(c.state === 'leaving' && c.lt > 1.2));
+  A.spawnT -= dt;
+  if (A.spawnT <= 0) { if (A.cust.length < 5) attSpawn(false); A.spawnT = rand(3, 6); }
+  for (const b of A.bar) {
+    if (b.wait > 0) { b.wait -= dt; continue; }
+    const idx = b.step % 4;
+    let tx, ty;
+    if (idx === 0) { tx = 50; ty = 525; }
+    else if (idx === 1) { tx = 155; ty = 525; }
+    else if (idx === 2) { tx = 263 + b.milk * 80; ty = 525; }
+    else {
+      if (!b.cust || b.cust.state !== 'waiting') {
+        const cand = A.cust.filter(c => c.state === 'waiting' && !A.bar.some(o => o !== b && o.cust === c));
+        b.cust = cand.length ? pick(cand) : null;
+      }
+      if (!b.cust) { b.wait = .5; continue; }
+      tx = b.cust.x; ty = 250;
+    }
+    const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
+    if (d > 6) {
+      const s = Math.min(d, 190 * dt);
+      b.x += dx / d * s; b.y += dy / d * s;
+      if (Math.abs(dx) > 4) b.face = dx > 0 ? 1 : -1;
+    } else if (idx === 3) {
+      const c = b.cust;
+      c.state = 'leaving'; c.lt = 0; c.happy = true; c.temp = pick(ATT_THANKS);
+      b.held = null; b.cust = null; b.milk = Math.floor(Math.random() * 4); b.step++; b.wait = .5;
+    } else {
+      b.held = idx === 0 ? '🥤' : idx === 1 ? '☕' : '☕' + ATT_MILK[b.milk];
+      b.step++; b.wait = .35;
+    }
+  }
+}
+function attractSnap() {
+  const A = att;
+  for (const b of A.bar) if (!view[b.id]) view[b.id] = { x: b.x, y: b.y };
+  return {
+    t: 'snap', time: A.t, score: 0, hearts: 5, maxHearts: 5, combo: 0, rush: false, dark: 0, diff: null,
+    players: A.bar.map(b => ({ id: b.id, name: b.name, color: b.color, x: b.x, y: b.y, face: b.face, held: b.held, stun: false, say: '' })),
+    customers: A.cust.map(c => ({
+      id: c.id, slot: c.slot, x: c.x, name: c.name, emoji: '', ghost: c.name === 'Gary the Ghost',
+      state: c.state, enter: c.enter, lt: c.lt, happy: c.happy, f: Math.max(0, c.f),
+      bubble: c.temp || (c.f < .4 ? 'HURRY UP!!' : c.say), hot: !!c.temp, flash: false,
+      needs: [{ d: c.state === 'leaving' && c.happy, ic: c.ic }]
+    })),
+    puddles: [], raccoons: [],
+    st: layout.filter(s => s.kind !== 'counter').map(s => ({ id: s.id, cd: 0, broken: false, fix: 0, stock: s.kind === 'beans' ? 9 : s.kind === 'milk' ? 5 : undefined })),
+    ev: []
+  };
+}
 /* ---------------- main loop ---------------- */
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (inGame && worldReady && layout) {
-    if (tutorial) { tutUpdate(dt); snap = tutSnap(); }
+  if ((inGame || attract) && worldReady && layout) {
+    if (attract) { attUpdate(dt); if (att) snap = attractSnap(); }
+    else if (tutorial) { tutUpdate(dt); snap = tutSnap(); }
+    else if (camMode === 2) {
+      const turn = (codes.has('ArrowLeft') ? 1 : 0) - (codes.has('ArrowRight') ? 1 : 0);
+      if (turn) yaw += turn * dt * 2.4;
+      pushInput();
+    }
+    if (tutorial && camMode === 2) {
+      const turn = (codes.has('ArrowLeft') ? 1 : 0) - (codes.has('ArrowRight') ? 1 : 0);
+      if (turn) yaw += turn * dt * 2.4;
+    }
+    if (camToast) { camToast.t -= dt; if (camToast.t <= 0) camToast = null; }
     if (snap) {
       const k = Math.min(1, dt * 20);
       for (const p of snap.players) { const v = view[p.id]; if (v) { v.x += (p.x - v.x) * k; v.y += (p.y - v.y) * k; } }
@@ -1082,23 +1294,8 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+showScreen('menu');
 requestAnimationFrame(frame);
 </script>
 </body>
 </html>
-```
-
-## Optional: browser mode
-
-The `.exe` loads `three.min.js` straight from its folder, so it needs nothing else. If you also want friends to play in a browser at `http://YOUR-IP:3000`, make one small edit in `server\server.js`. Find this line:
-
-```js
-      } else if (req.url === '/health') { res.writeHead(200); res.end('ok'); }
-```
-
-and replace it with:
-
-```js
-      } else if (req.url === '/three.min.js') {
-        try { res.writeHead(200, { 'Content-Type': 'application/javascript' }); res.end(fs.readFileSync(path.join(__dirname, '..', 'client', 'three.min.js'))); } catch { res.writeHead(404); res.end(); }
-      } else if (req.url === '/health') { res.writeHead(200); res.end('ok'); }
